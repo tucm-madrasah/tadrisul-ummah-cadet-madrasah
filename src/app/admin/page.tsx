@@ -2,7 +2,7 @@ import React from "react";
 import { redirect } from "next/navigation";
 import {
   getAuthenticatedAdmin,
-  createServerSupabaseClient,
+  createServiceRoleClient,
   checkServerPermission,
 } from "@/lib/supabase/server";
 import AdminFullModulesDashboard from "@/components/admin/AdminFullModulesDashboard";
@@ -15,7 +15,8 @@ export default async function AdminPage() {
     redirect("/admin/login");
   }
 
-  const supabase = createServerSupabaseClient();
+  // Use service role client for authenticated admin dashboard reads so RLS never hides saved rows
+  const db = createServiceRoleClient();
   const isSuperAdmin = admin.roleSlug === "super_admin";
 
   const canReadAdmissions = checkServerPermission(admin, "admissions", "read");
@@ -46,16 +47,16 @@ export default async function AdminPage() {
     rolesRes,
     rolePermsRes,
   ] = await Promise.all([
-    supabase.from("site_settings").select("*").eq("id", 1).single(),
+    db.from("site_settings").select("*").eq("id", 1).single(),
     canReadAdmissions
-      ? supabase
+      ? db
           .from("admission_applications")
           .select("*")
           .order("created_at", { ascending: false })
           .limit(100)
       : Promise.resolve({ data: [] }),
     canReadStudents
-      ? supabase
+      ? db
           .from("students")
           .select(
             "*, guardians(father_name, mother_name, guardian_phone, guardian_nid, present_address)"
@@ -64,47 +65,51 @@ export default async function AdminPage() {
           .limit(100)
       : Promise.resolve({ data: [] }),
     canReadTeachers
-      ? supabase.from("teachers_staff").select("*").order("display_order", { ascending: true })
+      ? db
+          .from("teachers_staff")
+          .select("*")
+          .order("display_order", { ascending: true })
+          .order("created_at", { ascending: false })
       : Promise.resolve({ data: [] }),
     canReadNotices
-      ? supabase.from("notices").select("*").order("published_at", { ascending: false })
+      ? db.from("notices").select("*").order("published_at", { ascending: false })
       : Promise.resolve({ data: [] }),
     canReadResults
-      ? supabase.from("exams").select("*").order("created_at", { ascending: false })
+      ? db.from("exams").select("*").order("created_at", { ascending: false })
       : Promise.resolve({ data: [] }),
     canReadRoutines
-      ? supabase.from("routines").select("*").order("created_at", { ascending: false })
+      ? db.from("routines").select("*").order("created_at", { ascending: false })
       : Promise.resolve({ data: [] }),
     canReadAttendance
-      ? supabase.from("attendance").select("*").order("attendance_date", { ascending: false }).limit(50)
+      ? db.from("attendance").select("*").order("attendance_date", { ascending: false }).limit(50)
       : Promise.resolve({ data: [] }),
     canReadGallery
-      ? supabase.from("gallery").select("*").order("display_order", { ascending: true })
+      ? db.from("gallery").select("*").order("display_order", { ascending: true })
       : Promise.resolve({ data: [] }),
     canReadMessages
-      ? supabase
+      ? db
           .from("contact_messages")
           .select("*")
           .order("created_at", { ascending: false })
           .limit(100)
       : Promise.resolve({ data: [] }),
     canReadAcademics || canReadStudents || canReadAdmissions
-      ? supabase.from("departments").select("id, slug, name_bn").order("display_order", { ascending: true })
+      ? db.from("departments").select("id, slug, name_bn").order("display_order", { ascending: true })
       : Promise.resolve({ data: [] }),
     canReadAcademics || canReadStudents || canReadAdmissions
-      ? supabase.from("classes").select("id, department_id, name_bn").order("numeric_level", { ascending: true })
+      ? db.from("classes").select("id, department_id, name_bn").order("numeric_level", { ascending: true })
       : Promise.resolve({ data: [] }),
     isSuperAdmin
-      ? supabase
+      ? db
           .from("profiles")
           .select("id, full_name, email, phone, is_active, role_id")
           .order("created_at", { ascending: true })
       : Promise.resolve({ data: [] }),
     isSuperAdmin
-      ? supabase.from("roles").select("id, slug, name_bn, name_en")
+      ? db.from("roles").select("id, slug, name_bn, name_en")
       : Promise.resolve({ data: [] }),
     isSuperAdmin
-      ? supabase.from("role_permissions").select("id, role_id, resource, action")
+      ? db.from("role_permissions").select("id, role_id, resource, action")
       : Promise.resolve({ data: [] }),
   ]);
 
