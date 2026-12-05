@@ -20,36 +20,24 @@ export default async function TeachersPage() {
 
   try {
     const db = createServiceRoleClient();
-    const { data, error } = await db
-      .from("teachers_staff")
-      .select(
-        "id, category, name_bn, name_en, name_ar, designation_bn, designation_en, qualification_bn, qualification_en, photo_url, is_active, is_published"
-      )
-      .order("display_order", { ascending: true })
-      .order("created_at", { ascending: false });
+    const { data, error } = await db.from("teachers_staff").select("*");
 
     if (!error && Array.isArray(data)) {
-      members = data
-        .filter((item) => {
-          const activeOk = item.is_active === undefined || item.is_active === null ? true : Boolean(item.is_active);
-          const pubOk = item.is_published === undefined || item.is_published === null ? true : Boolean(item.is_published);
-          return activeOk && pubOk;
-        })
-        .map((item) => ({
-          id: item.id,
-          category: item.category === "staff" ? "staff" : "teacher",
-          name_bn: item.name_bn,
-          name_en: item.name_en,
-          name_ar: item.name_ar,
-          designation_bn: item.designation_bn,
-          designation_en: item.designation_en,
-          qualification_bn: item.qualification_bn,
-          qualification_en: item.qualification_en,
-          photo_url: item.photo_url,
-        }));
+      members = data.map((row: Record<string, unknown>) => ({
+        id: String(row.id ?? Math.random()),
+        category: row.category === "staff" ? "staff" : "teacher",
+        name_bn: String(row.name_bn ?? row.full_name_bn ?? row.name ?? ""),
+        name_en: row.name_en ? String(row.name_en) : null,
+        name_ar: row.name_ar ? String(row.name_ar) : null,
+        designation_bn: String(row.designation_bn ?? row.designation ?? ""),
+        designation_en: row.designation_en ? String(row.designation_en) : null,
+        qualification_bn: String(row.qualification_bn ?? row.qualification ?? ""),
+        qualification_en: row.qualification_en ? String(row.qualification_en) : null,
+        photo_url: row.photo_url ? String(row.photo_url) : null,
+      }));
     }
-  } catch {
-    // Fallback
+  } catch (err) {
+    console.error("TeachersPage error:", err);
   }
 
   return <TeachersListClient members={members} />;
