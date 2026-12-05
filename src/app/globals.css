@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #FCFBF9;
+    color: #2B1E12;
+  }
+}
+
+.hero-fallback-bg {
+  background: radial-gradient(circle at 20% 25%, #855E37 0%, #543A23 48%, #2B1E12 100%);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}
+
+
+/* Responsive polish — public site and administration workspace */
+:root { color-scheme: light; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { min-width: 320px; }
+button, a, input, select, textarea { touch-action: manipulation; }
+img, video { max-width: 100%; }
+
+@media (max-width: 767px) {
+  main { min-width: 0; }
+  h1 { overflow-wrap: anywhere; }
+  input, select, textarea { font-size: 16px; }
+  table { min-width: 640px; }
+  .admin-mobile-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

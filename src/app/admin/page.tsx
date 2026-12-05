@@ -1,0 +1,131 @@
+import React from "react";
+import { redirect } from "next/navigation";
+import {
+  getAuthenticatedAdmin,
+  createServerSupabaseClient,
+  checkServerPermission,
+} from "@/lib/supabase/server";
+import AdminFullModulesDashboard from "@/components/admin/AdminFullModulesDashboard";
+
+export const dynamic = "force-dynamic";
+
+export default async function AdminPage() {
+  const admin = await getAuthenticatedAdmin();
+  if (!admin) {
+    redirect("/admin/login");
+  }
+
+  const supabase = createServerSupabaseClient();
+  const isSuperAdmin = admin.roleSlug === "super_admin";
+
+  const canReadAdmissions = checkServerPermission(admin, "admissions", "read");
+  const canReadStudents = checkServerPermission(admin, "students", "read");
+  const canReadMessages = checkServerPermission(admin, "messages", "read");
+  const canReadTeachers = checkServerPermission(admin, "teachers", "read");
+  const canReadNotices = checkServerPermission(admin, "notices", "read");
+  const canReadResults = checkServerPermission(admin, "results", "read");
+  const canReadRoutines = checkServerPermission(admin, "routines", "read");
+  const canReadAttendance = checkServerPermission(admin, "attendance", "read");
+  const canReadGallery = checkServerPermission(admin, "gallery", "read");
+  const canReadAcademics = checkServerPermission(admin, "academics", "read");
+
+  const [
+    settingsRes,
+    admissionsRes,
+    studentsRes,
+    teachersRes,
+    noticesRes,
+    examsRes,
+    routinesRes,
+    attendanceRes,
+    galleryRes,
+    messagesRes,
+    departmentsRes,
+    classesRes,
+    usersRes,
+    rolesRes,
+    rolePermsRes,
+  ] = await Promise.all([
+    supabase.from("site_settings").select("*").eq("id", 1).single(),
+    canReadAdmissions
+      ? supabase
+          .from("admission_applications")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(100)
+      : Promise.resolve({ data: [] }),
+    canReadStudents
+      ? supabase
+          .from("students")
+          .select(
+            "*, guardians(father_name, mother_name, guardian_phone, guardian_nid, present_address)"
+          )
+          .order("created_at", { ascending: false })
+          .limit(100)
+      : Promise.resolve({ data: [] }),
+    canReadTeachers
+      ? supabase.from("teachers_staff").select("*").order("display_order", { ascending: true })
+      : Promise.resolve({ data: [] }),
+    canReadNotices
+      ? supabase.from("notices").select("*").order("published_at", { ascending: false })
+      : Promise.resolve({ data: [] }),
+    canReadResults
+      ? supabase.from("exams").select("*").order("created_at", { ascending: false })
+      : Promise.resolve({ data: [] }),
+    canReadRoutines
+      ? supabase.from("routines").select("*").order("created_at", { ascending: false })
+      : Promise.resolve({ data: [] }),
+    canReadAttendance
+      ? supabase.from("attendance").select("*").order("attendance_date", { ascending: false }).limit(50)
+      : Promise.resolve({ data: [] }),
+    canReadGallery
+      ? supabase.from("gallery").select("*").order("display_order", { ascending: true })
+      : Promise.resolve({ data: [] }),
+    canReadMessages
+      ? supabase
+          .from("contact_messages")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(100)
+      : Promise.resolve({ data: [] }),
+    canReadAcademics || canReadStudents || canReadAdmissions
+      ? supabase.from("departments").select("id, slug, name_bn").order("display_order", { ascending: true })
+      : Promise.resolve({ data: [] }),
+    canReadAcademics || canReadStudents || canReadAdmissions
+      ? supabase.from("classes").select("id, department_id, name_bn").order("numeric_level", { ascending: true })
+      : Promise.resolve({ data: [] }),
+    isSuperAdmin
+      ? supabase
+          .from("profiles")
+          .select("id, full_name, email, phone, is_active, role_id")
+          .order("created_at", { ascending: true })
+      : Promise.resolve({ data: [] }),
+    isSuperAdmin
+      ? supabase.from("roles").select("id, slug, name_bn, name_en")
+      : Promise.resolve({ data: [] }),
+    isSuperAdmin
+      ? supabase.from("role_permissions").select("id, role_id, resource, action")
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  return (
+    <AdminFullModulesDashboard
+      admin={admin}
+      settings={settingsRes.data || {}}
+      admissions={admissionsRes.data || []}
+      students={studentsRes.data || []}
+      teachers={teachersRes.data || []}
+      notices={noticesRes.data || []}
+      exams={examsRes.data || []}
+      routines={routinesRes.data || []}
+      attendance={attendanceRes.data || []}
+      gallery={galleryRes.data || []}
+      messages={messagesRes.data || []}
+      departments={departmentsRes.data || []}
+      classes={classesRes.data || []}
+      users={usersRes.data || []}
+      roles={rolesRes.data || []}
+      rolePermissions={rolePermsRes.data || []}
+    />
+  );
+}
