@@ -33,7 +33,7 @@ function revalidateAllPublic() {
 }
 
 // ============================================================================
-// MODULE 1: ADMISSION MANAGEMENT (Task 5: Exact Department & Class Mapping — NO limit(1))
+// MODULE 1: ADMISSION MANAGEMENT
 // ============================================================================
 export async function getAdmissionSignedDocsAction(admissionId: string) {
   const admin = await getAuthenticatedAdmin();
@@ -41,8 +41,8 @@ export async function getAdmissionSignedDocsAction(admissionId: string) {
     return { error: "অনুমতি নেই (Unauthorized)।" };
   }
 
-  const supabase = createServerSupabaseClient();
-  const { data: app } = await supabase
+  const serviceClient = createServiceRoleClient();
+  const { data: app } = await serviceClient
     .from("admission_applications")
     .select("student_photo_path, birth_cert_path")
     .eq("id", admissionId)
@@ -69,10 +69,10 @@ export async function updateAdmissionStatusAction(payload: {
     return { error: "এই পরিবর্তনের জন্য আপনার অনুমতি নেই।" };
   }
 
-  const supabase = createServerSupabaseClient();
+  const serviceClient = createServiceRoleClient();
 
   if (payload.status === "approved") {
-    const { data: app, error: fetchErr } = await supabase
+    const { data: app, error: fetchErr } = await serviceClient
       .from("admission_applications")
       .select("*")
       .eq("id", payload.id)
@@ -82,8 +82,7 @@ export async function updateAdmissionStatusAction(payload: {
       return { error: "ভর্তি আবেদনটি খুঁজে পাওয়া যায়নি।" };
     }
 
-    // 1. Resolve exact Department ID by slug (NEVER limit(1))
-    const { data: dept, error: deptErr } = await supabase
+    const { data: dept, error: deptErr } = await serviceClient
       .from("departments")
       .select("id, slug")
       .eq("slug", app.department_slug)
@@ -95,8 +94,7 @@ export async function updateAdmissionStatusAction(payload: {
       };
     }
 
-    // 2. Resolve exact Class ID matching department_id and applying_class_name (NEVER limit(1))
-    const { data: deptClasses } = await supabase
+    const { data: deptClasses } = await serviceClient
       .from("classes")
       .select("id, name_bn, name_en")
       .eq("department_id", dept.id);
@@ -115,8 +113,6 @@ export async function updateAdmissionStatusAction(payload: {
       };
     }
 
-    // 3. Upsert Guardian & Enroll Student using verified relational IDs
-    const serviceClient = createServiceRoleClient();
     const { data: guardian, error: gErr } = await serviceClient
       .from("guardians")
       .upsert(
@@ -164,7 +160,7 @@ export async function updateAdmissionStatusAction(payload: {
     }
   }
 
-  const { error } = await supabase
+  const { error } = await serviceClient
     .from("admission_applications")
     .update({
       status: payload.status,
@@ -174,7 +170,7 @@ export async function updateAdmissionStatusAction(payload: {
     })
     .eq("id", payload.id);
 
-  if (error) return { error: "স্ট্যাটাস আপডেট ব্যর্থ হয়েছে।" };
+  if (error) return { error: `স্ট্যাটাস আপডেট ব্যর্থ হয়েছে: ${error.message}` };
 
   revalidateAllPublic();
   return { success: `আবেদন স্ট্যাটাস '${payload.status}' হিসেবে আপডেট হয়েছে।` };
@@ -205,7 +201,7 @@ export async function deleteAdmissionAction(id: string) {
     .delete()
     .eq("id", id);
 
-  if (error) return { error: "আবেদন মুছে ফেলা যায়নি।" };
+  if (error) return { error: `আবেদন মুছে ফেলা যায়নি: ${error.message}` };
   revalidateAllPublic();
   return { success: "আবেদন ও সংযুক্ত ডকুমেন্ট মুছে ফেলা হয়েছে।" };
 }
@@ -265,10 +261,10 @@ export async function saveStudentAction(formData: FormData) {
 
   if (id) {
     const { error } = await serviceClient.from("students").update(payload).eq("id", id);
-    if (error) return { error: "শিক্ষার্থীর তথ্য হালনাগাদ ব্যর্থ হয়েছে।" };
+    if (error) return { error: `শিক্ষার্থীর তথ্য হালনাগাদ ব্যর্থ হয়েছে: ${error.message}` };
   } else {
     const { error } = await serviceClient.from("students").insert(payload);
-    if (error) return { error: "নতুন শিক্ষার্থী যুক্ত করা যায়নি (জন্ম নিবন্ধন ডুপ্লিকেট হতে পারে)।" };
+    if (error) return { error: `নতুন শিক্ষার্থী যুক্ত করা যায়নি: ${error.message}` };
   }
 
   revalidateAllPublic();
@@ -282,13 +278,13 @@ export async function deleteStudentAction(id: string) {
   }
   const serviceClient = createServiceRoleClient();
   const { error } = await serviceClient.from("students").delete().eq("id", id);
-  if (error) return { error: "শিক্ষার্থী মুছে ফেলা যায়নি।" };
+  if (error) return { error: `শিক্ষার্থী মুছে ফেলা যায়নি: ${error.message}` };
   revalidateAllPublic();
   return { success: "শিক্ষার্থী রেকর্ড মুছে ফেলা হয়েছে।" };
 }
 
 // ============================================================================
-// MODULE 3: TEACHER & STAFF MANAGEMENT (With Old Photo Cleanup)
+// MODULE 3: TEACHER & STAFF MANAGEMENT
 // ============================================================================
 export async function saveTeacherAction(formData: FormData) {
   const admin = await getAuthenticatedAdmin();
@@ -297,12 +293,16 @@ export async function saveTeacherAction(formData: FormData) {
     return { error: "শিক্ষক/কর্মকর্তার তথ্য পরিচালনার অনুমতি নেই।" };
   }
 
-  const supabase = createServerSupabaseClient();
+  const serviceClient = createServiceRoleClient();
   const photoFile = formData.get("photo") as File | null;
   let photoMeta = null;
 
   if (photoFile && photoFile.size > 0) {
-    photoMeta = await uploadFileToSupabaseStorage(photoFile, "public-media", "teachers");
+    try {
+      photoMeta = await uploadFileToSupabaseStorage(photoFile, "public-media", "teachers");
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : "ছবি আপলোড ব্যর্থ হয়েছে।" };
+    }
   }
 
   const record: Record<string, unknown> = {
@@ -324,14 +324,17 @@ export async function saveTeacherAction(formData: FormData) {
   }
 
   if (id) {
-    const { data: existing } = await supabase
+    const { data: existing } = await serviceClient
       .from("teachers_staff")
       .select("photo_url")
       .eq("id", id)
       .single();
 
-    const { error } = await supabase.from("teachers_staff").update(record).eq("id", id);
-    if (error) return { error: "তথ্য আপডেট ব্যর্থ হয়েছে।" };
+    const { error } = await serviceClient.from("teachers_staff").update(record).eq("id", id);
+    if (error) {
+      if (photoMeta) await removeFileFromSupabaseStorage("public-media", photoMeta.storagePath);
+      return { error: `তথ্য আপডেট ব্যর্থ হয়েছে: ${error.message}` };
+    }
 
     if (photoMeta && existing?.photo_url) {
       await removeFileFromSupabaseStorage(
@@ -341,8 +344,11 @@ export async function saveTeacherAction(formData: FormData) {
     }
   } else {
     record.created_by = admin.userId;
-    const { error } = await supabase.from("teachers_staff").insert(record);
-    if (error) return { error: "নতুন শিক্ষক/কর্মকর্তা যুক্ত করা যায়নি।" };
+    const { error } = await serviceClient.from("teachers_staff").insert(record);
+    if (error) {
+      if (photoMeta) await removeFileFromSupabaseStorage("public-media", photoMeta.storagePath);
+      return { error: `নতুন শিক্ষক/কর্মকর্তা যুক্ত করা যায়নি: ${error.message}` };
+    }
   }
 
   revalidateAllPublic();
@@ -354,8 +360,12 @@ export async function toggleTeacherActiveAction(id: string, isActive: boolean) {
   if (!admin || !checkServerPermission(admin, "teachers", "update")) {
     return { error: "অনুমতি নেই।" };
   }
-  const supabase = createServerSupabaseClient();
-  await supabase.from("teachers_staff").update({ is_active: isActive }).eq("id", id);
+  const serviceClient = createServiceRoleClient();
+  const { error } = await serviceClient
+    .from("teachers_staff")
+    .update({ is_active: isActive })
+    .eq("id", id);
+  if (error) return { error: `স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে: ${error.message}` };
   revalidateAllPublic();
   return { success: isActive ? "প্রকাশিত (Active) করা হয়েছে।" : "অপ্রকাশিত (Hidden) করা হয়েছে।" };
 }
@@ -365,14 +375,15 @@ export async function deleteTeacherAction(id: string) {
   if (!admin || admin.roleSlug !== "super_admin") {
     return { error: "শুধুমাত্র Super Admin মুছতে পারবেন।" };
   }
-  const supabase = createServerSupabaseClient();
-  const { data: existing } = await supabase
+  const serviceClient = createServiceRoleClient();
+  const { data: existing } = await serviceClient
     .from("teachers_staff")
     .select("photo_url")
     .eq("id", id)
     .single();
 
-  await supabase.from("teachers_staff").delete().eq("id", id);
+  const { error } = await serviceClient.from("teachers_staff").delete().eq("id", id);
+  if (error) return { error: `রেকর্ড মুছে ফেলা যায়নি: ${error.message}` };
   if (existing?.photo_url) {
     await removeFileFromSupabaseStorage(
       "public-media",
@@ -396,10 +407,14 @@ export async function saveNoticeAction(formData: FormData) {
   const file = formData.get("attachment") as File | null;
   let fileMeta = null;
   if (file && file.size > 0) {
-    fileMeta = await uploadFileToSupabaseStorage(file, "public-media", "notices");
+    try {
+      fileMeta = await uploadFileToSupabaseStorage(file, "public-media", "notices");
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : "ফাইল আপলোড ব্যর্থ হয়েছে।" };
+    }
   }
 
-  const supabase = createServerSupabaseClient();
+  const serviceClient = createServiceRoleClient();
   const record: Record<string, unknown> = {
     title_bn: String(formData.get("title_bn") || "").trim(),
     title_en: String(formData.get("title_en") || "").trim() || null,
@@ -418,12 +433,18 @@ export async function saveNoticeAction(formData: FormData) {
   }
 
   if (id) {
-    const { error } = await supabase.from("notices").update(record).eq("id", id);
-    if (error) return { error: "নোটিশ আপডেট ব্যর্থ হয়েছে।" };
+    const { error } = await serviceClient.from("notices").update(record).eq("id", id);
+    if (error) {
+      if (fileMeta) await removeFileFromSupabaseStorage("public-media", fileMeta.storagePath);
+      return { error: `নোটিশ আপডেট ব্যর্থ হয়েছে: ${error.message}` };
+    }
   } else {
     record.created_by = admin.userId;
-    const { error } = await supabase.from("notices").insert(record);
-    if (error) return { error: "নোটিশ প্রকাশ ব্যর্থ হয়েছে।" };
+    const { error } = await serviceClient.from("notices").insert(record);
+    if (error) {
+      if (fileMeta) await removeFileFromSupabaseStorage("public-media", fileMeta.storagePath);
+      return { error: `নোটিশ প্রকাশ ব্যর্থ হয়েছে: ${error.message}` };
+    }
   }
 
   revalidateAllPublic();
@@ -435,8 +456,12 @@ export async function toggleNoticePublishAction(id: string, isPublished: boolean
   if (!admin || !checkServerPermission(admin, "notices", "update")) {
     return { error: "অনুমতি নেই।" };
   }
-  const supabase = createServerSupabaseClient();
-  await supabase.from("notices").update({ is_published: isPublished }).eq("id", id);
+  const serviceClient = createServiceRoleClient();
+  const { error } = await serviceClient
+    .from("notices")
+    .update({ is_published: isPublished })
+    .eq("id", id);
+  if (error) return { error: `স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে: ${error.message}` };
   revalidateAllPublic();
   return { success: isPublished ? "নোটিশ প্রকাশিত হয়েছে।" : "নোটিশ অপ্রকাশিত করা হয়েছে।" };
 }
@@ -446,14 +471,15 @@ export async function deleteNoticeAction(id: string) {
   if (!admin || admin.roleSlug !== "super_admin") {
     return { error: "শুধুমাত্র Super Admin নোটিশ মুছতে পারবেন।" };
   }
-  const supabase = createServerSupabaseClient();
-  const { data: existing } = await supabase
+  const serviceClient = createServiceRoleClient();
+  const { data: existing } = await serviceClient
     .from("notices")
     .select("attachment_url")
     .eq("id", id)
     .single();
 
-  await supabase.from("notices").delete().eq("id", id);
+  const { error } = await serviceClient.from("notices").delete().eq("id", id);
+  if (error) return { error: `নোটিশ মুছে ফেলা যায়নি: ${error.message}` };
   if (existing?.attachment_url) {
     await removeFileFromSupabaseStorage(
       "public-media",
@@ -476,11 +502,15 @@ export async function saveExamResultAction(formData: FormData) {
   const file = formData.get("result_sheet") as File | null;
   let fileMeta = null;
   if (file && file.size > 0) {
-    fileMeta = await uploadFileToSupabaseStorage(file, "public-media", "results");
+    try {
+      fileMeta = await uploadFileToSupabaseStorage(file, "public-media", "results");
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : "ফাইল আপলোড ব্যর্থ হয়েছে।" };
+    }
   }
 
-  const supabase = createServerSupabaseClient();
-  const { error } = await supabase.from("exams").insert({
+  const serviceClient = createServiceRoleClient();
+  const { error } = await serviceClient.from("exams").insert({
     academic_year: String(formData.get("academic_year") || "2026"),
     class_label: String(formData.get("class_label") || "").trim(),
     term_name_bn: String(formData.get("term_name_bn") || "").trim(),
@@ -491,7 +521,10 @@ export async function saveExamResultAction(formData: FormData) {
     created_by: admin.userId,
   });
 
-  if (error) return { error: "ফলাফল সংরক্ষণ ব্যর্থ হয়েছে।" };
+  if (error) {
+    if (fileMeta) await removeFileFromSupabaseStorage("public-media", fileMeta.storagePath);
+    return { error: `ফলাফল সংরক্ষণ ব্যর্থ হয়েছে: ${error.message}` };
+  }
   revalidateAllPublic();
   return { success: "পরীক্ষার ফলাফল সফলভাবে প্রকাশিত হয়েছে।" };
 }
@@ -501,8 +534,12 @@ export async function toggleExamPublishAction(id: string, isPublished: boolean) 
   if (!admin || !checkServerPermission(admin, "results", "update")) {
     return { error: "অনুমতি নেই।" };
   }
-  const supabase = createServerSupabaseClient();
-  await supabase.from("exams").update({ is_published: isPublished }).eq("id", id);
+  const serviceClient = createServiceRoleClient();
+  const { error } = await serviceClient
+    .from("exams")
+    .update({ is_published: isPublished })
+    .eq("id", id);
+  if (error) return { error: `স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে: ${error.message}` };
   revalidateAllPublic();
   return { success: isPublished ? "ফলাফল প্রকাশিত হয়েছে।" : "ফলাফল অপ্রকাশিত করা হয়েছে।" };
 }
@@ -512,14 +549,15 @@ export async function deleteExamAction(id: string) {
   if (!admin || admin.roleSlug !== "super_admin") {
     return { error: "শুধুমাত্র Super Admin ফলাফল মুছতে পারবেন।" };
   }
-  const supabase = createServerSupabaseClient();
-  const { data: existing } = await supabase
+  const serviceClient = createServiceRoleClient();
+  const { data: existing } = await serviceClient
     .from("exams")
     .select("result_sheet_url")
     .eq("id", id)
     .single();
 
-  await supabase.from("exams").delete().eq("id", id);
+  const { error } = await serviceClient.from("exams").delete().eq("id", id);
+  if (error) return { error: `ফলাফল মুছে ফেলা যায়নি: ${error.message}` };
   if (existing?.result_sheet_url) {
     await removeFileFromSupabaseStorage(
       "public-media",
@@ -544,10 +582,15 @@ export async function saveRoutineAction(formData: FormData) {
     return { error: "ক্লাস রুটিনের PDF বা ছবি ফাইল নির্বাচন করুন।" };
   }
 
-  const fileMeta = await uploadFileToSupabaseStorage(file, "public-media", "routines");
+  let fileMeta;
+  try {
+    fileMeta = await uploadFileToSupabaseStorage(file, "public-media", "routines");
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "ফাইল আপলোড ব্যর্থ হয়েছে।" };
+  }
 
-  const supabase = createServerSupabaseClient();
-  const { error } = await supabase.from("routines").insert({
+  const serviceClient = createServiceRoleClient();
+  const { error } = await serviceClient.from("routines").insert({
     academic_year: String(formData.get("academic_year") || "2026"),
     class_label: String(formData.get("class_label") || "").trim(),
     title_bn: String(formData.get("title_bn") || "").trim(),
@@ -557,7 +600,10 @@ export async function saveRoutineAction(formData: FormData) {
     created_by: admin.userId,
   });
 
-  if (error) return { error: "রুটিন সংরক্ষণ ব্যর্থ হয়েছে।" };
+  if (error) {
+    await removeFileFromSupabaseStorage("public-media", fileMeta.storagePath);
+    return { error: `রুটিন সংরক্ষণ ব্যর্থ হয়েছে: ${error.message}` };
+  }
   revalidateAllPublic();
   return { success: "ক্লাস রুটিন সফলভাবে প্রকাশিত হয়েছে।" };
 }
@@ -567,8 +613,12 @@ export async function toggleRoutineActiveAction(id: string, isActive: boolean) {
   if (!admin || !checkServerPermission(admin, "routines", "update")) {
     return { error: "অনুমতি নেই।" };
   }
-  const supabase = createServerSupabaseClient();
-  await supabase.from("routines").update({ is_active: isActive }).eq("id", id);
+  const serviceClient = createServiceRoleClient();
+  const { error } = await serviceClient
+    .from("routines")
+    .update({ is_active: isActive })
+    .eq("id", id);
+  if (error) return { error: `স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে: ${error.message}` };
   revalidateAllPublic();
   return { success: isActive ? "রুটিন সক্রিয় করা হয়েছে।" : "রুটিন স্থগিত করা হয়েছে।" };
 }
@@ -578,14 +628,15 @@ export async function deleteRoutineAction(id: string) {
   if (!admin || admin.roleSlug !== "super_admin") {
     return { error: "শুধুমাত্র Super Admin রুটিন মুছতে পারবেন।" };
   }
-  const supabase = createServerSupabaseClient();
-  const { data: existing } = await supabase
+  const serviceClient = createServiceRoleClient();
+  const { data: existing } = await serviceClient
     .from("routines")
     .select("routine_file_url")
     .eq("id", id)
     .single();
 
-  await supabase.from("routines").delete().eq("id", id);
+  const { error } = await serviceClient.from("routines").delete().eq("id", id);
+  if (error) return { error: `রুটিন মুছে ফেলা যায়নি: ${error.message}` };
   if (existing?.routine_file_url) {
     await removeFileFromSupabaseStorage(
       "public-media",
@@ -608,18 +659,23 @@ export async function saveAttendanceAction(formData: FormData) {
   const file = formData.get("sheet_file") as File | null;
   let fileMeta = null;
   if (file && file.size > 0) {
-    fileMeta = await uploadFileToSupabaseStorage(file, "public-media", "attendance");
+    try {
+      fileMeta = await uploadFileToSupabaseStorage(file, "public-media", "attendance");
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : "ফাইল আপলোড ব্যর্থ হয়েছে।" };
+    }
   }
 
   const total = Number(formData.get("total_students") || 0);
   const present = Number(formData.get("present_students") || 0);
   if (present > total) {
+    if (fileMeta) await removeFileFromSupabaseStorage("public-media", fileMeta.storagePath);
     return { error: "উপস্থিত শিক্ষার্থীর সংখ্যা মোট শিক্ষার্থীর চেয়ে বেশি হতে পারে না।" };
   }
   const absent = total - present;
 
-  const supabase = createServerSupabaseClient();
-  const { error } = await supabase.from("attendance").insert({
+  const serviceClient = createServiceRoleClient();
+  const { error } = await serviceClient.from("attendance").insert({
     attendance_date: String(
       formData.get("attendance_date") || new Date().toISOString().slice(0, 10)
     ),
@@ -631,7 +687,10 @@ export async function saveAttendanceAction(formData: FormData) {
     recorded_by: admin.userId,
   });
 
-  if (error) return { error: "হাজিরা সংরক্ষণ ব্যর্থ হয়েছে।" };
+  if (error) {
+    if (fileMeta) await removeFileFromSupabaseStorage("public-media", fileMeta.storagePath);
+    return { error: `হাজিরা সংরক্ষণ ব্যর্থ হয়েছে: ${error.message}` };
+  }
   revalidateAllPublic();
   return { success: "হাজিরা রিপোর্ট প্রকাশিত হয়েছে।" };
 }
@@ -641,14 +700,15 @@ export async function deleteAttendanceAction(id: string) {
   if (!admin || admin.roleSlug !== "super_admin") {
     return { error: "শুধুমাত্র Super Admin হাজিরা রেকর্ড মুছতে পারবেন।" };
   }
-  const supabase = createServerSupabaseClient();
-  const { data: existing } = await supabase
+  const serviceClient = createServiceRoleClient();
+  const { data: existing } = await serviceClient
     .from("attendance")
     .select("sheet_file_url")
     .eq("id", id)
     .single();
 
-  await supabase.from("attendance").delete().eq("id", id);
+  const { error } = await serviceClient.from("attendance").delete().eq("id", id);
+  if (error) return { error: `হাজিরা রেকর্ড মুছে ফেলা যায়নি: ${error.message}` };
   if (existing?.sheet_file_url) {
     await removeFileFromSupabaseStorage(
       "public-media",
@@ -660,7 +720,7 @@ export async function deleteAttendanceAction(id: string) {
 }
 
 // ============================================================================
-// MODULE 8: GALLERY MANAGEMENT (PHOTOS-ONLY — FIXED INSERT + CLEANUP)
+// MODULE 8: GALLERY MANAGEMENT (PHOTOS-ONLY)
 // ============================================================================
 export async function saveGalleryPhotoAction(formData: FormData) {
   const admin = await getAuthenticatedAdmin();
@@ -719,8 +779,12 @@ export async function toggleGalleryPublishAction(id: string, isPublished: boolea
   if (!admin || !checkServerPermission(admin, "gallery", "update")) {
     return { error: "অনুমতি নেই।" };
   }
-  const supabase = createServerSupabaseClient();
-  await supabase.from("gallery").update({ is_published: isPublished }).eq("id", id);
+  const serviceClient = createServiceRoleClient();
+  const { error } = await serviceClient
+    .from("gallery")
+    .update({ is_published: isPublished })
+    .eq("id", id);
+  if (error) return { error: `স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে: ${error.message}` };
   revalidateAllPublic();
   return { success: isPublished ? "ছবি প্রকাশিত হয়েছে।" : "ছবি অপ্রকাশিত করা হয়েছে।" };
 }
@@ -730,14 +794,15 @@ export async function deleteGalleryPhotoAction(id: string) {
   if (!admin || admin.roleSlug !== "super_admin") {
     return { error: "শুধুমাত্র Super Admin ছবি মুছতে পারবেন।" };
   }
-  const supabase = createServerSupabaseClient();
-  const { data: existing } = await supabase
+  const serviceClient = createServiceRoleClient();
+  const { data: existing } = await serviceClient
     .from("gallery")
     .select("media_url")
     .eq("id", id)
     .single();
 
-  await supabase.from("gallery").delete().eq("id", id);
+  const { error } = await serviceClient.from("gallery").delete().eq("id", id);
+  if (error) return { error: `ছবি মুছে ফেলা যায়নি: ${error.message}` };
   if (existing?.media_url) {
     await removeFileFromSupabaseStorage(
       "public-media",
@@ -757,8 +822,8 @@ export async function updateWebsiteSettingsAction(formData: FormData) {
     return { error: "শুধুমাত্র Super Admin ওয়েবসাইট সেটিংস পরিবর্তন করতে পারবেন।" };
   }
 
-  const supabase = createServerSupabaseClient();
-  const { data: current } = await supabase
+  const serviceClient = createServiceRoleClient();
+  const { data: current } = await serviceClient
     .from("site_settings")
     .select("*")
     .eq("id", 1)
@@ -771,51 +836,69 @@ export async function updateWebsiteSettingsAction(formData: FormData) {
     updated_at: new Date().toISOString(),
   };
 
+  const uploadedPaths: string[] = [];
   const oldPathsToDelete: string[] = [];
 
-  const logoFile = formData.get("logo_file") as File | null;
-  if (logoFile && logoFile.size > 0) {
-    const meta = await uploadFileToSupabaseStorage(logoFile, "public-media", "branding");
-    updates.logo_url = meta.publicUrl;
-    const oldPath = extractPublicStoragePath(current?.logo_url);
-    if (oldPath) oldPathsToDelete.push(oldPath);
+  try {
+    const logoFile = formData.get("logo_file") as File | null;
+    if (logoFile && logoFile.size > 0) {
+      const meta = await uploadFileToSupabaseStorage(logoFile, "public-media", "branding");
+      updates.logo_url = meta.publicUrl;
+      uploadedPaths.push(meta.storagePath);
+      const oldPath = extractPublicStoragePath(current?.logo_url);
+      if (oldPath) oldPathsToDelete.push(oldPath);
+    }
+
+    const chairmanFile = formData.get("chairman_file") as File | null;
+    if (chairmanFile && chairmanFile.size > 0) {
+      const meta = await uploadFileToSupabaseStorage(chairmanFile, "public-media", "leadership");
+      updates.chairman_photo_url = meta.publicUrl;
+      uploadedPaths.push(meta.storagePath);
+      const oldPath = extractPublicStoragePath(current?.chairman_photo_url);
+      if (oldPath) oldPathsToDelete.push(oldPath);
+    }
+
+    const principalFile = formData.get("principal_file") as File | null;
+    if (principalFile && principalFile.size > 0) {
+      const meta = await uploadFileToSupabaseStorage(principalFile, "public-media", "leadership");
+      updates.principal_photo_url = meta.publicUrl;
+      uploadedPaths.push(meta.storagePath);
+      const oldPath = extractPublicStoragePath(current?.principal_photo_url);
+      if (oldPath) oldPathsToDelete.push(oldPath);
+    }
+
+    const heroVideoFile = formData.get("hero_video_file") as File | null;
+    if (heroVideoFile && heroVideoFile.size > 0) {
+      const meta = await uploadFileToSupabaseStorage(heroVideoFile, "public-media", "hero-video");
+      updates.hero_video_url = meta.publicUrl;
+      updates.hero_mode = "video";
+      uploadedPaths.push(meta.storagePath);
+      const oldPath = extractPublicStoragePath(current?.hero_video_url);
+      if (oldPath) oldPathsToDelete.push(oldPath);
+    }
+
+    const heroSlideFile = formData.get("hero_slide_file") as File | null;
+    if (heroSlideFile && heroSlideFile.size > 0) {
+      const meta = await uploadFileToSupabaseStorage(heroSlideFile, "public-media", "hero-slides");
+      const existingSlides = Array.isArray(current?.hero_slides) ? current.hero_slides : [];
+      updates.hero_slides = [...existingSlides, meta.publicUrl];
+      updates.hero_mode = "slider";
+      uploadedPaths.push(meta.storagePath);
+    }
+  } catch (err) {
+    await Promise.all(
+      uploadedPaths.map((p) => removeFileFromSupabaseStorage("public-media", p))
+    );
+    return { error: err instanceof Error ? err.message : "মিডিয়া আপলোড ব্যর্থ হয়েছে।" };
   }
 
-  const chairmanFile = formData.get("chairman_file") as File | null;
-  if (chairmanFile && chairmanFile.size > 0) {
-    const meta = await uploadFileToSupabaseStorage(chairmanFile, "public-media", "leadership");
-    updates.chairman_photo_url = meta.publicUrl;
-    const oldPath = extractPublicStoragePath(current?.chairman_photo_url);
-    if (oldPath) oldPathsToDelete.push(oldPath);
+  const { error } = await serviceClient.from("site_settings").update(updates).eq("id", 1);
+  if (error) {
+    await Promise.all(
+      uploadedPaths.map((p) => removeFileFromSupabaseStorage("public-media", p))
+    );
+    return { error: `ওয়েবসাইট সেটিংস আপডেট ব্যর্থ হয়েছে: ${error.message}` };
   }
-
-  const principalFile = formData.get("principal_file") as File | null;
-  if (principalFile && principalFile.size > 0) {
-    const meta = await uploadFileToSupabaseStorage(principalFile, "public-media", "leadership");
-    updates.principal_photo_url = meta.publicUrl;
-    const oldPath = extractPublicStoragePath(current?.principal_photo_url);
-    if (oldPath) oldPathsToDelete.push(oldPath);
-  }
-
-  const heroVideoFile = formData.get("hero_video_file") as File | null;
-  if (heroVideoFile && heroVideoFile.size > 0) {
-    const meta = await uploadFileToSupabaseStorage(heroVideoFile, "public-media", "hero-video");
-    updates.hero_video_url = meta.publicUrl;
-    updates.hero_mode = "video";
-    const oldPath = extractPublicStoragePath(current?.hero_video_url);
-    if (oldPath) oldPathsToDelete.push(oldPath);
-  }
-
-  const heroSlideFile = formData.get("hero_slide_file") as File | null;
-  if (heroSlideFile && heroSlideFile.size > 0) {
-    const meta = await uploadFileToSupabaseStorage(heroSlideFile, "public-media", "hero-slides");
-    const existingSlides = Array.isArray(current?.hero_slides) ? current.hero_slides : [];
-    updates.hero_slides = [...existingSlides, meta.publicUrl];
-    updates.hero_mode = "slider";
-  }
-
-  const { error } = await supabase.from("site_settings").update(updates).eq("id", 1);
-  if (error) return { error: "ওয়েবসাইট সেটিংস আপডেট ব্যর্থ হয়েছে।" };
 
   await Promise.all(
     oldPathsToDelete.map((p) => removeFileFromSupabaseStorage("public-media", p))
@@ -831,8 +914,8 @@ export async function removeHeroSlideAction(slideUrl: string) {
     return { error: "শুধুমাত্র Super Admin স্লাইড মুছতে পারবেন।" };
   }
 
-  const supabase = createServerSupabaseClient();
-  const { data: current } = await supabase
+  const serviceClient = createServiceRoleClient();
+  const { data: current } = await serviceClient
     .from("site_settings")
     .select("hero_slides")
     .eq("id", 1)
@@ -841,10 +924,12 @@ export async function removeHeroSlideAction(slideUrl: string) {
   const existing = Array.isArray(current?.hero_slides) ? current.hero_slides : [];
   const filtered = existing.filter((u: string) => u !== slideUrl);
 
-  await supabase
+  const { error } = await serviceClient
     .from("site_settings")
     .update({ hero_slides: filtered, updated_at: new Date().toISOString() })
     .eq("id", 1);
+
+  if (error) return { error: `হিরো স্লাইড সরানো যায়নি: ${error.message}` };
 
   const oldPath = extractPublicStoragePath(slideUrl);
   if (oldPath) {
@@ -864,13 +949,13 @@ export async function markContactMessageReadAction(id: string, isRead: boolean) 
     return { error: "বার্তা হালনাগাদ করার অনুমতি নেই।" };
   }
 
-  const supabase = createServerSupabaseClient();
-  const { error } = await supabase
+  const serviceClient = createServiceRoleClient();
+  const { error } = await serviceClient
     .from("contact_messages")
     .update({ is_read: isRead })
     .eq("id", id);
 
-  if (error) return { error: "স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে।" };
+  if (error) return { error: `স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে: ${error.message}` };
   revalidateAllPublic();
   return { success: isRead ? "পঠিত (Read) হিসেবে চিহ্নিত হয়েছে।" : "অপঠিত হিসেবে চিহ্নিত হয়েছে।" };
 }
@@ -881,13 +966,13 @@ export async function deleteContactMessageAction(id: string) {
     return { error: "বার্তা মুছে ফেলার অনুমতি নেই।" };
   }
 
-  const supabase = createServerSupabaseClient();
-  const { error } = await supabase
+  const serviceClient = createServiceRoleClient();
+  const { error } = await serviceClient
     .from("contact_messages")
     .delete()
     .eq("id", id);
 
-  if (error) return { error: "বার্তা মুছে ফেলা যায়নি।" };
+  if (error) return { error: `বার্তা মুছে ফেলা যায়নি: ${error.message}` };
   revalidateAllPublic();
   return { success: "বার্তা মুছে ফেলা হয়েছে।" };
 }
