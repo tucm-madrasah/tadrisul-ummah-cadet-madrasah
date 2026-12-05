@@ -660,7 +660,7 @@ export async function deleteAttendanceAction(id: string) {
 }
 
 // ============================================================================
-// MODULE 8: GALLERY MANAGEMENT (PHOTOS-ONLY)
+// MODULE 8: GALLERY MANAGEMENT (PHOTOS-ONLY — FIXED INSERT + CLEANUP)
 // ============================================================================
 export async function saveGalleryPhotoAction(formData: FormData) {
   const admin = await getAuthenticatedAdmin();
@@ -673,22 +673,43 @@ export async function saveGalleryPhotoAction(formData: FormData) {
     return { error: "একটি ছবি নির্বাচন করুন।" };
   }
 
-  const fileMeta = await uploadFileToSupabaseStorage(file, "public-media", "gallery");
+  let fileMeta;
+  try {
+    fileMeta = await uploadFileToSupabaseStorage(file, "public-media", "gallery");
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "ছবি স্টোরেজে আপলোড করা যায়নি।";
+    return { error: message };
+  }
 
-  const supabase = createServerSupabaseClient();
-  const { error } = await supabase.from("gallery").insert({
+  if (!fileMeta.publicUrl) {
+    await removeFileFromSupabaseStorage("public-media", fileMeta.storagePath);
+    return { error: "ছবির পাবলিক লিংক তৈরি করা যায়নি।" };
+  }
+
+  const rawTitleBn = String(formData.get("title_bn") || "").trim();
+  const fallbackTitle =
+    file.name.replace(/\.[^/.]+$/, "").replace(/[-_]+/g, " ").trim() ||
+    "মাদরাসা গ্যালারি";
+
+  const serviceClient = createServiceRoleClient();
+  const { error } = await serviceClient.from("gallery").insert({
     media_type: "photo",
-    category: String(formData.get("category") || "campus"),
-    title_bn: String(formData.get("title_bn") || "").trim(),
+    category: String(formData.get("category") || "campus").trim() || "campus",
+    title_bn: rawTitleBn || fallbackTitle,
     title_en: String(formData.get("title_en") || "").trim() || null,
     title_ar: String(formData.get("title_ar") || "").trim() || null,
     media_url: fileMeta.publicUrl,
-    display_order: Number(formData.get("display_order") || 0),
+    display_order: Number(formData.get("display_order") || 0) || 0,
     is_published: true,
     created_by: admin.userId,
   });
 
-  if (error) return { error: "ছবি সংরক্ষণ ব্যর্থ হয়েছে।" };
+  if (error) {
+    await removeFileFromSupabaseStorage("public-media", fileMeta.storagePath);
+    return { error: `ছবি সংরক্ষণ ব্যর্থ হয়েছে: ${error.message}` };
+  }
+
   revalidateAllPublic();
   return { success: "ফটো গ্যালারিতে ছবি যুক্ত হয়েছে।" };
 }
@@ -861,7 +882,11 @@ export async function deleteContactMessageAction(id: string) {
   }
 
   const supabase = createServerSupabaseClient();
-  const { error } = await supabase.from("contact_messages").delete().eq("id", id);
+  const { error } = await supabase
+    .from("contact_messages")
+    .delete()
+    .eq("id", id);
+
   if (error) return { error: "বার্তা মুছে ফেলা যায়নি।" };
   revalidateAllPublic();
   return { success: "বার্তা মুছে ফেলা হয়েছে।" };
