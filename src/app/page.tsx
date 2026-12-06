@@ -1,8 +1,8 @@
 import React from "react";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createServiceRoleClient } from "@/lib/supabase/server";
 import HomeViewClient from "@/components/HomeViewClient";
 
-export const revalidate = 30;
+export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   let settings = {
@@ -21,10 +21,10 @@ export default async function HomePage() {
   }> = [];
 
   try {
-    const supabase = createServerSupabaseClient();
+    const db = createServiceRoleClient();
     const [settingsRes, noticeRes, galleryRes] = await Promise.all([
-      supabase.from("site_settings").select("*").eq("id", 1).single(),
-      supabase
+      db.from("site_settings").select("*").eq("id", 1).single(),
+      db
         .from("notices")
         .select("title_bn")
         .eq("is_published", true)
@@ -32,12 +32,11 @@ export default async function HomePage() {
         .order("published_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
-      supabase
+      db
         .from("gallery")
-        .select("id, title_bn, category, media_url")
-        .eq("is_published", true)
+        .select("*")
         .order("display_order", { ascending: true })
-        .limit(12),
+        .order("created_at", { ascending: false }),
     ]);
 
     if (settingsRes.data) {
@@ -57,15 +56,24 @@ export default async function HomePage() {
     }
 
     if (galleryRes.data) {
-      galleryPhotos = galleryRes.data.map((g) => ({
-        id: g.id,
-        title: g.title_bn,
-        category: g.category,
-        url: g.media_url,
-      }));
+      galleryPhotos = galleryRes.data
+        .filter((g) => {
+          const pub =
+            g.is_published === undefined || g.is_published === null
+              ? true
+              : Boolean(g.is_published);
+          const url = g.media_url || g.image_url || g.url;
+          return pub && Boolean(url);
+        })
+        .map((g) => ({
+          id: String(g.id),
+          title: String(g.title_bn || g.title || "ছবি"),
+          category: String(g.category || "campus"),
+          url: String(g.media_url || g.image_url || g.url),
+        }));
     }
-  } catch {
-    // Fallback if env vars not set yet
+  } catch (err) {
+    console.error("HomePage load error:", err);
   }
 
   return (
