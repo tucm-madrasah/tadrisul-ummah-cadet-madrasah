@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
 import { useLanguage } from "@/context/LanguageContext";
 
 export interface GalleryPhotoItem {
@@ -22,8 +21,13 @@ export default function PhotoGallerySection({
   const [filter, setFilter] = useState<string>("all");
   const [lightboxItem, setLightboxItem] = useState<GalleryPhotoItem | null>(null);
 
+  const normalizedFilter = filter.trim().toLowerCase();
   const filtered =
-    filter === "all" ? photos : photos.filter((p) => p.category === filter);
+    normalizedFilter === "all"
+      ? photos
+      : photos.filter(
+          (p) => String(p.category || "").trim().toLowerCase() === normalizedFilter
+        );
 
   return (
     <section
@@ -41,7 +45,7 @@ export default function PhotoGallerySection({
               PHOTO GALLERY
             </span>
             <h2 className="text-2xl sm:text-3xl font-bold text-brand-900 mt-1">
-              {t("galleryHeading")}
+              {t("galleryHeading")} ({filtered.length})
             </h2>
           </div>
 
