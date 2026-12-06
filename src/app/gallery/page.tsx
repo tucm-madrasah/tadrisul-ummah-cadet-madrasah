@@ -1,28 +1,39 @@
 import React from "react";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createServiceRoleClient } from "@/lib/supabase/server";
 import PhotoGallerySection, { GalleryPhotoItem } from "@/components/PhotoGallerySection";
 
-export const revalidate = 30;
+export const dynamic = "force-dynamic";
 
 export default async function GalleryPage() {
   let photos: GalleryPhotoItem[] = [];
+
   try {
-    const supabase = createServerSupabaseClient();
-    const { data } = await supabase
+    const db = createServiceRoleClient();
+    const { data, error } = await db
       .from("gallery")
-      .select("id, title_bn, category, media_url")
-      .eq("is_published", true)
-      .order("display_order", { ascending: true });
-    if (data) {
-      photos = data.map((g) => ({
-        id: g.id,
-        title: g.title_bn,
-        category: g.category,
-        url: g.media_url,
-      }));
+      .select("*")
+      .order("display_order", { ascending: true })
+      .order("created_at", { ascending: false });
+
+    if (!error && Array.isArray(data)) {
+      photos = data
+        .filter((g) => {
+          const pub =
+            g.is_published === undefined || g.is_published === null
+              ? true
+              : Boolean(g.is_published);
+          const url = g.media_url || g.image_url || g.url;
+          return pub && Boolean(url);
+        })
+        .map((g) => ({
+          id: String(g.id),
+          title: String(g.title_bn || g.title || "ছবি"),
+          category: String(g.category || "campus"),
+          url: String(g.media_url || g.image_url || g.url),
+        }));
     }
-  } catch {
-    // Fallback
+  } catch (err) {
+    console.error("GalleryPage load error:", err);
   }
 
   return <PhotoGallerySection photos={photos} standalone={true} />;
