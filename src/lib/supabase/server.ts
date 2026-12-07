@@ -81,7 +81,9 @@ export async function getAuthenticatedAdmin(): Promise<AuthenticatedAdminContext
 
     if (authError || !user) return null;
 
-    const { data: profile, error: profileError } = await supabase
+    const db = createServiceRoleClient();
+
+    const { data: profile, error: profileError } = await db
       .from("profiles")
       .select(
         `
@@ -105,11 +107,16 @@ export async function getAuthenticatedAdmin(): Promise<AuthenticatedAdminContext
     if (profileError || !profile || !profile.roles) return null;
 
     const roleObj = Array.isArray(profile.roles) ? profile.roles[0] : profile.roles;
+    if (!roleObj?.id) return null;
 
-    const { data: permRows } = await supabase
+    const { data: permRows, error: permError } = await db
       .from("role_permissions")
       .select("resource, action")
       .eq("role_id", roleObj.id);
+
+    if (permError) {
+      console.error("[GET_AUTHENTICATED_ADMIN] Failed to load permissions:", permError);
+    }
 
     return {
       userId: profile.id,
@@ -122,7 +129,8 @@ export async function getAuthenticatedAdmin(): Promise<AuthenticatedAdminContext
       roleNameEn: roleObj.name_en,
       permissions: permRows || [],
     };
-  } catch {
+  } catch (error) {
+    console.error("[GET_AUTHENTICATED_ADMIN] Unexpected error:", error);
     return null;
   }
 }
