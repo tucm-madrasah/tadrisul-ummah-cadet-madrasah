@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createServiceRoleClient } from "@/lib/supabase/server";
 import { checkServerlessRateLimit } from "@/lib/rate-limit";
 
 const contactSchema = z.object({
@@ -45,8 +45,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const supabase = createServerSupabaseClient();
-    const { error } = await supabase.from("contact_messages").insert({
+    const db = createServiceRoleClient();
+    const { error } = await db.from("contact_messages").insert({
       sender_name: parsed.data.sender_name,
       phone: parsed.data.phone,
       subject: parsed.data.subject,
@@ -55,6 +55,7 @@ export async function POST(req: Request) {
     });
 
     if (error) {
+      console.error("Contact message insert error:", error);
       return NextResponse.json({ error: "বার্তা পাঠানো যায়নি।" }, { status: 500 });
     }
 
