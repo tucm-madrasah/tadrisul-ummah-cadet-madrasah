@@ -223,10 +223,10 @@ export async function updateUserRoleOrStatusAction(payload: {
     };
   }
 
-  const supabase = createServerSupabaseClient();
+  const db = createServiceRoleClient();
 
   if (payload.roleId) {
-    const { data: validRole } = await supabase
+    const { data: validRole } = await db
       .from("roles")
       .select("id, slug")
       .eq("id", payload.roleId)
@@ -242,12 +242,13 @@ export async function updateUserRoleOrStatusAction(payload: {
   if (payload.roleId) updates.role_id = payload.roleId;
   if (typeof payload.isActive === "boolean") updates.is_active = payload.isActive;
 
-  const { error } = await supabase
+  const { error } = await db
     .from("profiles")
     .update(updates)
     .eq("id", payload.targetUserId);
 
   if (error) {
+    console.error("[UPDATE_USER_ROLE_STATUS]", error);
     return { error: "ইউজার তথ্য আপডেট করা যায়নি।" };
   }
 
@@ -266,10 +267,10 @@ export async function toggleRolePermissionAction(payload: {
     return { error: "শুধুমাত্র Super Admin পারমিশন পরিবর্তন করতে পারবেন।" };
   }
 
-  const supabase = createServerSupabaseClient();
+  const db = createServiceRoleClient();
 
   // Ensure target role is office_staff (Super Admin permissions cannot be altered via matrix)
-  const { data: targetRole } = await supabase
+  const { data: targetRole } = await db
     .from("roles")
     .select("id, slug")
     .eq("id", payload.roleId)
@@ -280,7 +281,7 @@ export async function toggleRolePermissionAction(payload: {
   }
 
   if (payload.enabled) {
-    const { error } = await supabase.from("role_permissions").upsert(
+    const { error } = await db.from("role_permissions").upsert(
       {
         role_id: payload.roleId,
         resource: payload.resource,
@@ -288,15 +289,21 @@ export async function toggleRolePermissionAction(payload: {
       },
       { onConflict: "role_id,resource,action" }
     );
-    if (error) return { error: "পারমিশন যুক্ত করা যায়নি।" };
+    if (error) {
+      console.error("[TOGGLE_PERMISSION_ADD]", error);
+      return { error: "পারমিশন যুক্ত করা যায়নি।" };
+    }
   } else {
-    const { error } = await supabase
+    const { error } = await db
       .from("role_permissions")
       .delete()
       .eq("role_id", payload.roleId)
       .eq("resource", payload.resource)
       .eq("action", payload.action);
-    if (error) return { error: "পারমিশন বাতিল করা যায়নি।" };
+    if (error) {
+      console.error("[TOGGLE_PERMISSION_REMOVE]", error);
+      return { error: "পারমিশন বাতিল করা যায়নি।" };
+    }
   }
 
   revalidatePath("/admin");
