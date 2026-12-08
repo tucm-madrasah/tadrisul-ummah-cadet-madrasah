@@ -93,10 +93,10 @@ export default async function AdminPage() {
           .order("created_at", { ascending: false })
           .limit(100)
       : Promise.resolve({ data: [] }),
-    canReadAcademics || canReadStudents || canReadAdmissions
+    isSuperAdmin || canReadAcademics || canReadStudents || canReadAdmissions
       ? db.from("departments").select("id, slug, name_bn").order("display_order", { ascending: true })
       : Promise.resolve({ data: [] }),
-    canReadAcademics || canReadStudents || canReadAdmissions
+    isSuperAdmin || canReadAcademics || canReadStudents || canReadAdmissions
       ? db.from("classes").select("id, department_id, name_bn").order("numeric_level", { ascending: true })
       : Promise.resolve({ data: [] }),
     isSuperAdmin
