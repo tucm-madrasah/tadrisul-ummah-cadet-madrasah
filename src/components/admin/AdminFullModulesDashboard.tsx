@@ -372,8 +372,13 @@ export default function AdminFullModulesDashboard(props: FullAdminProps) {
               e.preventDefault();
               setBusy(true);
               const f = e.currentTarget;
-              notify(await saveStudentAction(new FormData(f)));
-              f.reset();
+              const res = await saveStudentAction(new FormData(f));
+              notify(res);
+              if (!res?.error) {
+                f.reset();
+                const defaultDept = props.departments[0]?.id || "";
+                setSelectedDeptId(defaultDept);
+              }
               setBusy(false);
             }}
             className="bg-white rounded-2xl p-6 border border-brand-200 space-y-3 text-sm"
@@ -390,11 +395,18 @@ export default function AdminFullModulesDashboard(props: FullAdminProps) {
               onChange={(e) => setSelectedDeptId(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-brand-200 bg-white"
             >
+              <option value="">-- বিভাগ নির্বাচন করুন --</option>
               {props.departments.map((d) => (
                 <option key={d.id} value={d.id}>{d.name_bn}</option>
               ))}
             </select>
-            <select name="class_id" required className="w-full px-3 py-2 rounded-xl border border-brand-200 bg-white">
+            <select
+              name="class_id"
+              required
+              defaultValue=""
+              className="w-full px-3 py-2 rounded-xl border border-brand-200 bg-white"
+            >
+              <option value="" disabled>-- শ্রেণি নির্বাচন করুন --</option>
               {filteredClassesForStudent.map((c) => (
                 <option key={c.id} value={c.id}>{c.name_bn}</option>
               ))}
