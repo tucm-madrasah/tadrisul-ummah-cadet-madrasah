@@ -395,8 +395,10 @@ const officeStaffRole = props.roles?.find((r) => r.slug === "office_staff");
               className="w-full px-3 py-2 rounded-xl border border-brand-200 bg-white"
             >
               <option value="">-- বিভাগ নির্বাচন করুন --</option>
-              {props.departments.map((d) => (
-                <option key={d.id} value={d.id}>{d.name_bn}</option>
+              {(props.departments || []).map((d) => (
+                <option key={String(d.id)} value={String(d.id)}>
+                  {String(d.name_bn || d.name || "")}
+                </option>
               ))}
             </select>
             <select
@@ -406,9 +408,13 @@ const officeStaffRole = props.roles?.find((r) => r.slug === "office_staff");
               className="w-full px-3 py-2 rounded-xl border border-brand-200 bg-white"
             >
               <option value="" disabled>-- শ্রেণি নির্বাচন করুন --</option>
-              {filteredClassesForStudent.map((c) => (
-                <option key={c.id} value={c.id}>{c.name_bn}</option>
-              ))}
+              {(props.classes || [])
+                .filter((c) => !selectedDeptId || String(c.department_id) === String(selectedDeptId))
+                .map((c) => (
+                  <option key={String(c.id)} value={String(c.id)}>
+                    {String(c.name_bn || c.name || "")}
+                  </option>
+                ))}
             </select>
             <input name="father_name" required placeholder="পিতার নাম *" className="w-full px-3 py-2 rounded-xl border border-brand-200" />
             <input name="mother_name" required placeholder="মাতার নাম *" className="w-full px-3 py-2 rounded-xl border border-brand-200" />
