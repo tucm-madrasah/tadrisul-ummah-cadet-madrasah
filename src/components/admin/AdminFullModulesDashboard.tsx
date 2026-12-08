@@ -198,7 +198,6 @@ export default function AdminFullModulesDashboard(props: FullAdminProps) {
   departmentsCount: props.departments?.length,
   classesCount: props.classes?.length,
   selectedDeptId,
-  filteredClassesCount: filteredClassesForStudent?.length,
 });
 
   return (
