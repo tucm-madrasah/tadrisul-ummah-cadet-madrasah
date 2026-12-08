@@ -397,7 +397,7 @@ const officeStaffRole = props.roles?.find((r) => r.slug === "office_staff");
               <option value="">-- বিভাগ নির্বাচন করুন --</option>
               {(props.departments || []).map((d) => (
                 <option key={String(d.id)} value={String(d.id)}>
-                  {String(d.name_bn || d.name || "")}
+                  {String(d.name_bn || "")}
                 </option>
               ))}
             </select>
@@ -412,7 +412,7 @@ const officeStaffRole = props.roles?.find((r) => r.slug === "office_staff");
                 .filter((c) => !selectedDeptId || String(c.department_id) === String(selectedDeptId))
                 .map((c) => (
                   <option key={String(c.id)} value={String(c.id)}>
-                    {String(c.name_bn || c.name || "")}
+                    {String(c.name_bn || "")}
                   </option>
                 ))}
             </select>
