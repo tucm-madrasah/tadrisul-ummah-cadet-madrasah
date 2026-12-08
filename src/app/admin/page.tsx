@@ -28,6 +28,7 @@ export default async function AdminPage() {
   const canReadRoutines = checkServerPermission(admin, "routines", "read");
   const canReadAttendance = checkServerPermission(admin, "attendance", "read");
   const canReadGallery = checkServerPermission(admin, "gallery", "read");
+  const canReadAcademics = checkServerPermission(admin, "academics", "read");
 
   const [
     settingsRes,
@@ -92,8 +93,12 @@ export default async function AdminPage() {
           .order("created_at", { ascending: false })
           .limit(100)
       : Promise.resolve({ data: [] }),
-    db.from("departments").select("id, slug, name_bn").order("display_order", { ascending: true }),
-    db.from("classes").select("id, department_id, name_bn").order("numeric_level", { ascending: true }),
+    canReadAcademics || canReadStudents || canReadAdmissions
+      ? db.from("departments").select("id, slug, name_bn").order("display_order", { ascending: true })
+      : Promise.resolve({ data: [] }),
+    canReadAcademics || canReadStudents || canReadAdmissions
+      ? db.from("classes").select("id, department_id, name_bn").order("numeric_level", { ascending: true })
+      : Promise.resolve({ data: [] }),
     isSuperAdmin
       ? db
           .from("profiles")
