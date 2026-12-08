@@ -197,7 +197,7 @@ export default function AdminFullModulesDashboard(props: FullAdminProps) {
 const filteredClassesForStudent = (props.classes || []).filter(
     (c) => !selectedDeptId || c.department_id === selectedDeptId
   );
-
+const officeStaffRole = props.roles?.find((r) => r.slug === "office_staff");
   return (
     <div className="max-w-7xl mx-auto px-4 py-10 space-y-6">
       {/* Top Authenticated Bar */}
