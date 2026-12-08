@@ -194,11 +194,9 @@ export default function AdminFullModulesDashboard(props: FullAdminProps) {
     ? (props.settings.hero_slides as string[])
     : [];
 
- console.log("ADMIN DEBUG:", {
-  departmentsCount: props.departments?.length,
-  classesCount: props.classes?.length,
-  selectedDeptId,
-});
+const filteredClassesForStudent = (props.classes || []).filter(
+    (c) => !selectedDeptId || c.department_id === selectedDeptId
+  );
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-10 space-y-6">
