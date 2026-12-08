@@ -1,3 +1,4 @@
+
 import React from "react";
 import { redirect } from "next/navigation";
 import {
@@ -11,14 +12,16 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
   const admin = await getAuthenticatedAdmin();
+
   if (!admin) {
     redirect("/admin/login");
   }
 
-  // Use service role client for authenticated admin dashboard reads so RLS never hides saved rows
+  // Server-side admin database client
   const db = createServiceRoleClient();
   const isSuperAdmin = admin.roleSlug === "super_admin";
 
+  // Permission checks
   const canReadAdmissions = checkServerPermission(admin, "admissions", "read");
   const canReadStudents = checkServerPermission(admin, "students", "read");
   const canReadMessages = checkServerPermission(admin, "messages", "read");
@@ -29,6 +32,13 @@ export default async function AdminPage() {
   const canReadAttendance = checkServerPermission(admin, "attendance", "read");
   const canReadGallery = checkServerPermission(admin, "gallery", "read");
   const canReadAcademics = checkServerPermission(admin, "academics", "read");
+
+  // Super Admin can access all dashboard data
+  const canLoadAcademicOptions =
+    isSuperAdmin ||
+    canReadAcademics ||
+    canReadStudents ||
+    canReadAdmissions;
 
   const [
     settingsRes,
@@ -47,15 +57,21 @@ export default async function AdminPage() {
     rolesRes,
     rolePermsRes,
   ] = await Promise.all([
-    db.from("site_settings").select("*").eq("id", 1).single(),
-    canReadAdmissions
+    db
+      .from("site_settings")
+      .select("*")
+      .eq("id", 1)
+      .single(),
+
+    isSuperAdmin || canReadAdmissions
       ? db
           .from("admission_applications")
           .select("*")
           .order("created_at", { ascending: false })
           .limit(100)
       : Promise.resolve({ data: [] }),
-    canReadStudents
+
+    isSuperAdmin || canReadStudents
       ? db
           .from("students")
           .select(
@@ -64,52 +80,92 @@ export default async function AdminPage() {
           .order("created_at", { ascending: false })
           .limit(100)
       : Promise.resolve({ data: [] }),
-    canReadTeachers
+
+    isSuperAdmin || canReadTeachers
       ? db
           .from("teachers_staff")
           .select("*")
           .order("display_order", { ascending: true })
           .order("created_at", { ascending: false })
       : Promise.resolve({ data: [] }),
-    canReadNotices
-      ? db.from("notices").select("*").order("published_at", { ascending: false })
+
+    isSuperAdmin || canReadNotices
+      ? db
+          .from("notices")
+          .select("*")
+          .order("published_at", { ascending: false })
       : Promise.resolve({ data: [] }),
-    canReadResults
-      ? db.from("exams").select("*").order("created_at", { ascending: false })
+
+    isSuperAdmin || canReadResults
+      ? db
+          .from("exams")
+          .select("*")
+          .order("created_at", { ascending: false })
       : Promise.resolve({ data: [] }),
-    canReadRoutines
-      ? db.from("routines").select("*").order("created_at", { ascending: false })
+
+    isSuperAdmin || canReadRoutines
+      ? db
+          .from("routines")
+          .select("*")
+          .order("created_at", { ascending: false })
       : Promise.resolve({ data: [] }),
-    canReadAttendance
-      ? db.from("attendance").select("*").order("attendance_date", { ascending: false }).limit(50)
+
+    isSuperAdmin || canReadAttendance
+      ? db
+          .from("attendance")
+          .select("*")
+          .order("attendance_date", { ascending: false })
+          .limit(50)
       : Promise.resolve({ data: [] }),
-    canReadGallery
-      ? db.from("gallery").select("*").order("display_order", { ascending: true })
+
+    isSuperAdmin || canReadGallery
+      ? db
+          .from("gallery")
+          .select("*")
+          .order("display_order", { ascending: true })
       : Promise.resolve({ data: [] }),
-    canReadMessages
+
+    isSuperAdmin || canReadMessages
       ? db
           .from("contact_messages")
           .select("*")
           .order("created_at", { ascending: false })
           .limit(100)
       : Promise.resolve({ data: [] }),
-    isSuperAdmin || canReadAcademics || canReadStudents || canReadAdmissions
-      ? db.from("departments").select("id, slug, name_bn").order("display_order", { ascending: true })
+
+    // FIX: Super Admin must always receive departments
+    canLoadAcademicOptions
+      ? db
+          .from("departments")
+          .select("id, slug, name_bn")
+          .order("display_order", { ascending: true })
       : Promise.resolve({ data: [] }),
-    isSuperAdmin || canReadAcademics || canReadStudents || canReadAdmissions
-      ? db.from("classes").select("id, department_id, name_bn").order("numeric_level", { ascending: true })
+
+    // FIX: Super Admin must always receive classes
+    canLoadAcademicOptions
+      ? db
+          .from("classes")
+          .select("id, department_id, name_bn")
+          .order("numeric_level", { ascending: true })
       : Promise.resolve({ data: [] }),
+
     isSuperAdmin
       ? db
           .from("profiles")
           .select("id, full_name, email, phone, is_active, role_id")
           .order("created_at", { ascending: true })
       : Promise.resolve({ data: [] }),
+
     isSuperAdmin
-      ? db.from("roles").select("id, slug, name_bn, name_en")
+      ? db
+          .from("roles")
+          .select("id, slug, name_bn, name_en")
       : Promise.resolve({ data: [] }),
+
     isSuperAdmin
-      ? db.from("role_permissions").select("id, role_id, resource, action")
+      ? db
+          .from("role_permissions")
+          .select("id, role_id, resource, action")
       : Promise.resolve({ data: [] }),
   ]);
 
