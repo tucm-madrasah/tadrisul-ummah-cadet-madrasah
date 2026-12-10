@@ -31,14 +31,6 @@ export default async function AdminPage() {
   const canReadRoutines = checkServerPermission(admin, "routines", "read");
   const canReadAttendance = checkServerPermission(admin, "attendance", "read");
   const canReadGallery = checkServerPermission(admin, "gallery", "read");
-  const canReadAcademics = checkServerPermission(admin, "academics", "read");
-
-  // Super Admin can access all dashboard data
-  const canLoadAcademicOptions =
-    isSuperAdmin ||
-    canReadAcademics ||
-    canReadStudents ||
-    canReadAdmissions;
 
   const [
     settingsRes,
@@ -133,21 +125,17 @@ export default async function AdminPage() {
           .limit(100)
       : Promise.resolve({ data: [] }),
 
-    // FIX: Super Admin must always receive departments
-    canLoadAcademicOptions
-      ? db
-          .from("departments")
-          .select("id, slug, name_bn")
-          .order("display_order", { ascending: true })
-      : Promise.resolve({ data: [] }),
+    // Always load departments for the student form
+    db
+      .from("departments")
+      .select("id, slug, name_bn")
+      .order("display_order", { ascending: true }),
 
-    // FIX: Super Admin must always receive classes
-    canLoadAcademicOptions
-      ? db
-          .from("classes")
-          .select("id, department_id, name_bn")
-          .order("numeric_level", { ascending: true })
-      : Promise.resolve({ data: [] }),
+    // Always load classes for the student form
+    db
+      .from("classes")
+      .select("id, department_id, name_bn")
+      .order("numeric_level", { ascending: true }),
 
     isSuperAdmin
       ? db
@@ -168,14 +156,16 @@ export default async function AdminPage() {
           .select("id, role_id, resource, action")
       : Promise.resolve({ data: [] }),
   ]);
-console.log("[DROPDOWN DEBUG]", {
-  role: admin.roleSlug,
-  departmentsCount: departmentsRes.data?.length,
-  departmentsError: departmentsRes.error?.message,
-  classesCount: classesRes.data?.length,
-  classesError: classesRes.error?.message,
-  departments: departmentsRes.data,
-});
+
+  // Dropdown diagnostic log
+  console.log("[DROPDOWN DEBUG]", {
+    role: admin.roleSlug,
+    departmentsCount: departmentsRes.data?.length ?? 0,
+    departmentsError: departmentsRes.error?.message ?? null,
+    classesCount: classesRes.data?.length ?? 0,
+    classesError: classesRes.error?.message ?? null,
+  });
+
   return (
     <AdminFullModulesDashboard
       admin={admin}
