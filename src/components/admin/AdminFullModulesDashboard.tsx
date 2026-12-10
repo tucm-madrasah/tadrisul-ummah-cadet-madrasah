@@ -134,8 +134,14 @@ export default function AdminFullModulesDashboard(props: FullAdminProps) {
   >("admissions");
 
   const [selectedDeptId, setSelectedDeptId] = useState<string>(
-    props.departments[0]?.id || ""
-  );
+  props.departments?.[0]?.id ?? ""
+);
+
+React.useEffect(() => {
+  if (!selectedDeptId && props.departments?.length) {
+    setSelectedDeptId(props.departments[0].id);
+  }
+}, [props.departments, selectedDeptId]);
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [signedDocModal, setSignedDocModal] = useState<{
@@ -388,34 +394,35 @@ const officeStaffRole = props.roles?.find((r) => r.slug === "office_staff");
             <input name="birth_reg_no" required placeholder="জন্ম নিবন্ধন নম্বর *" dir="ltr" className="w-full px-3 py-2 rounded-xl border border-brand-200" />
             <input name="date_of_birth" type="date" required className="w-full px-3 py-2 rounded-xl border border-brand-200" />
             <select
-              name="department_id"
-              required
-              value={selectedDeptId}
-              onChange={(e) => setSelectedDeptId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-brand-200 bg-white"
-            >
-              <option value="">-- বিভাগ নির্বাচন করুন --</option>
-              {(props.departments || []).map((d) => (
-                <option key={String(d.id)} value={String(d.id)}>
-                  {String(d.name_bn || "")}
-                </option>
-              ))}
-            </select>
-            <select
-              name="class_id"
-              required
-              defaultValue=""
-              className="w-full px-3 py-2 rounded-xl border border-brand-200 bg-white"
-            >
-              <option value="" disabled>-- শ্রেণি নির্বাচন করুন --</option>
-              {(props.classes || [])
-                .filter((c) => !selectedDeptId || String(c.department_id) === String(selectedDeptId))
-                .map((c) => (
-                  <option key={String(c.id)} value={String(c.id)}>
-                    {String(c.name_bn || "")}
-                  </option>
-                ))}
-            </select>
+  name="department_id"
+  required
+  value={selectedDeptId}
+  onChange={(e) => setSelectedDeptId(e.target.value)}
+  className="w-full px-3 py-2 rounded-xl border border-brand-200 bg-white"
+>
+  <option value="">বিভাগ নির্বাচন করুন</option>
+  {props.departments?.map((d) => (
+    <option key={d.id} value={d.id}>
+      {d.name_bn}
+    </option>
+  ))}
+</select>
+
+<select
+  name="class_id"
+  required
+  defaultValue=""
+  className="w-full px-3 py-2 rounded-xl border border-brand-200 bg-white"
+>
+  <option value="">শ্রেণি নির্বাচন করুন</option>
+  {props.classes
+    ?.filter((c) => c.department_id === selectedDeptId)
+    .map((c) => (
+      <option key={c.id} value={c.id}>
+        {c.name_bn}
+      </option>
+    ))}
+</select>
             <input name="father_name" required placeholder="পিতার নাম *" className="w-full px-3 py-2 rounded-xl border border-brand-200" />
             <input name="mother_name" required placeholder="মাতার নাম *" className="w-full px-3 py-2 rounded-xl border border-brand-200" />
             <input name="guardian_phone" required placeholder="অভিভাবকের মোবাইল (01XXXXXXXXX) *" dir="ltr" className="w-full px-3 py-2 rounded-xl border border-brand-200" />
