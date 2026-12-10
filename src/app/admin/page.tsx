@@ -168,7 +168,14 @@ export default async function AdminPage() {
           .select("id, role_id, resource, action")
       : Promise.resolve({ data: [] }),
   ]);
-
+console.log("[DROPDOWN DEBUG]", {
+  role: admin.roleSlug,
+  departmentsCount: departmentsRes.data?.length,
+  departmentsError: departmentsRes.error?.message,
+  classesCount: classesRes.data?.length,
+  classesError: classesRes.error?.message,
+  departments: departmentsRes.data,
+});
   return (
     <AdminFullModulesDashboard
       admin={admin}
